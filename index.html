@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buket Cinta 3D</title>
+<style>
+html,body{margin:0;height:100%;background:#0d1630;overflow:hidden}
+canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+p{position:fixed;left:0;right:0;bottom:14px;margin:0;text-align:center;font:italic 15px Georgia,serif;color:#a9b6da;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Animasi buket bunga hati 3D mekar di bawah hujan"></canvas>
+<p>lopyuuuuuuuuuuuuuuuuuu</p>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d');
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const COLORS=['#ff7f98','#ffcb47','#b894ff','#ff8f55','#f1edff','#68d3e6'];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ease=v=>1-Math.pow(1-Math.max(0,Math.min(1,v)),3);
+const add=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
+const norm=a=>{const l=Math.hypot(...a)||1;return[a[0]/l,a[1]/l,a[2]/l]};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+
+// huruf digambar sekali lalu dipakai ulang (lebih ringan)
+const cache={};
+function sprite(s,color,shade){
+  const key=s+color+shade;
+  if(cache[key]) return cache[key];
+  const e=document.createElement('canvas');e.width=e.height=48;
+  const x=e.getContext('2d');
+  x.font='bold 40px monospace';x.textAlign='center';x.textBaseline='middle';
+  x.fillStyle=color;x.fillText(s,24,24);
+  x.globalCompositeOperation='source-atop';
+  x.fillStyle=`rgba(13,22,48,${(4-shade)*.15})`;x.fillRect(0,0,48,48);
+  return cache[key]=e;
+}
+
+let W,H,S,flowers,drops,t0,yaw=0,pitch=.18,drag=null,list=[];
+function plant(){
+  const n=11;
+  flowers=Array.from({length:n},(_,i)=>{
+    // sebaran spiral membentuk kubah
+    const rad=Math.sqrt((i+.3)/n), a=i*2.4+rnd(-.15,.15);
+    const head=[Math.cos(a)*rad*.78, 1.22-rad*rad*.48+rnd(-.05,.05), Math.sin(a)*rad*.78];
+    const N=norm([head[0]*.9,1,head[2]*.9]);
+    const A=norm(cross(N,[0,0,1])), B=cross(N,A);
+    return{head,N,A,B,root:[head[0]*.08,0,head[2]*.08],
+      color:COLORS[(i*5)%COLORS.length],size:rnd(.2,.23),
+      petals:5+(i%3),delay:rnd(0,2),spin:rnd(0,6.28)};
+  });
+  t0=performance.now();
+}
+function put(p,s,color,light,size){
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const x=p[0]*cy+p[2]*sy, z0=-p[0]*sy+p[2]*cy, y0=p[1]-.55;
+  const y=y0*cp-z0*sp, z=y0*sp+z0*cp;   // z positif = dekat penonton
+  const k=3.6/(3.6-z);
+  list.push({x:W/2+x*S*k,y:H*.5-y*S*k,z,s,color,size:size*k,
+    shade:Math.max(0,Math.min(4,Math.round(light*3+z*1.2)))});
+}
+
+function frame(now){
+  const t=still?20:(now-t0)/1000;
+  if(!drag&&!still) yaw+=.004;
+  g.clearRect(0,0,W,H);list=[];
+  const fs=Math.max(8,S*.042);
+
+  // kertas pembungkus: bagian depan lebih rendah agar bunga terlihat
+  for(let k=0;k<72;k++){
+    const a=k/72*6.283, front=Math.sin(a-yaw);
+    const top=.8-.2*front+.07*Math.abs(Math.sin(a*4));
+    for(let j=0;j<=15;j++){
+      const u=j/15, r=.1+.8*u, edge=j===15;
+      put([Math.cos(a)*r, top*u-.04, Math.sin(a)*r],
+        edge?'=':(k%9===0?'|':'#'), edge?'#fff4e2':'#e6cfae',
+        .55+.35*Math.cos(a-yaw-2.2)+u*.15, fs*1.15);
+    }
+  }
+  // ujung tangkai di bawah ikatan
+  for(let n=0;n<9;n++) for(let i=1;i<=10;i++){
+    const a=n*2.4, r=.04+i*.012;
+    put([Math.cos(a)*r,-i*.042,Math.sin(a)*r],'|','#55a873',.7,fs);
+  }
+  // pita, selalu di sisi depan
+  const bx=Math.cos(yaw), bz=Math.sin(yaw);
+  const bow=(x,y,ch,sh)=>put([bx*x-bz*.19, y, bz*x+bx*.19],ch,'#ff5f86',sh,fs*1.2);
+  for(let k=0;k<36;k++){
+    const a=k/36*6.283;
+    for(const d of [-1,1]) for(const q of [1,.7])
+      bow(d*(.17+Math.cos(a)*.16*q), .05+Math.sin(a)*.085*q+d*Math.cos(a)*.03, '@', q===1?1.1:.8);
+  }
+  for(let i=1;i<=10;i++) for(const d of [-1,1]){
+    bow(d*i*.022, .03-i*.035, '%', 1); bow(d*(i*.022+.035), .03-i*.035, '%', .8);
+  }
+  for(let i=-2;i<=2;i++) for(let j=-1;j<=1;j++) bow(i*.025, .05+j*.035, '@', 1.3);
+
+  flowers.forEach(f=>{
+    const grow=ease((t-f.delay*.5-.6)/2.4), bloom=ease((t-f.delay-2.6)/2.8);
+    if(!grow) return;
+    const sway=still?0:Math.sin(t*1.2+f.spin)*.018;
+    const point=k=>[
+      f.root[0]+(f.head[0]-f.root[0])*k*k+sway*k,
+      f.head[1]*k,
+      f.root[2]+(f.head[2]-f.root[2])*k*k
+    ];
+    for(let i=0;i<=26*grow;i++){
+      const q=point(i/26);
+      put(q,'|','#55a873',.7,fs);
+      if(i===19){
+        const a=f.spin+i;
+        for(let l=1;l<8;l++){
+          const d=l*.025;
+          put([q[0]+Math.cos(a)*d,q[1]+d*.7,q[2]+Math.sin(a)*d],'%','#74c787',.4+l*.08,fs*(1+Math.sin(l/8*3.14)*.5));
+        }
+      }
+    }
+    const O=point(grow);
+    const beat=still?1:1+.05*Math.max(0,Math.sin(t*3+f.spin));
+    const L=f.size*(.3+.7*bloom)*beat;
+    // hati selalu menghadap penonton, dibuat menggembung agar tetap 3D
+    const sx=Math.cos(yaw), sz=Math.sin(yaw);
+    for(let ring=1;ring<=6;ring++){
+      const q=ring/6, m=ring*9, puff=Math.sqrt(1-q*q*.95)*L*.45;
+      for(let k=0;k<m;k++){
+        const a=k/m*6.283;
+        const hx=Math.pow(Math.sin(a),3)*q*L;
+        const hy=(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))/16*q*L;
+        put([O[0]+sx*hx-sz*puff, O[1]+hy+L*.6, O[2]+sz*hx+sx*puff],
+          q===1?'@':'*', f.color, q===1?1.1:1.25-q*.55-hx/L*.2, fs);
+      }
+    }
+  });
+
+  if(t>6.5&&!still) for(let i=0;i<40;i++){
+    const a=i*2.4+t*.25, r=.6+(i%7)*.09;
+    put([Math.cos(a)*r,(i*.137+t*.06)%1*1.7,Math.sin(a)*r],'.','#ffe9a8',1.2,fs*1.6);
+  }
+  drops.forEach((d,i)=>{
+    if(still||(t>5&&i%4)) return;
+    put([d[0],2.1-((d[1]+t*d[2])%1)*2.7,d[3]],'|','#8fa9ff',.8,fs);
+  });
+
+  list.sort((a,b)=>a.z-b.z);
+  for(const o of list){
+    const d=o.size*1.25;
+    g.drawImage(sprite(o.s,o.color,o.shade),o.x-d/2,o.y-d/2,d,d);
+  }
+  requestAnimationFrame(frame);
+}
+function resize(){
+  const d=Math.min(devicePixelRatio||1,2);
+  W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);
+  S=Math.min(W/2.2,H/2.5);
+}
+c.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,moved:0};c.setPointerCapture(e.pointerId)});
+c.addEventListener('pointermove',e=>{
+  if(!drag) return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  yaw+=dx*.01;pitch=Math.max(-.05,Math.min(.9,pitch+dy*.005));
+  drag={x:e.clientX,y:e.clientY,moved:drag.moved+Math.abs(dx)+Math.abs(dy)};
+});
+c.addEventListener('pointerup',()=>{if(drag&&drag.moved<8)plant();drag=null});
+c.addEventListener('pointercancel',()=>drag=null);
+addEventListener('resize',resize);
+drops=Array.from({length:120},()=>[rnd(-1.4,1.4),Math.random(),rnd(.3,.55),rnd(-1,1)]);
+resize();plant();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
